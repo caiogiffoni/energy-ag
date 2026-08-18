@@ -43,6 +43,7 @@ class Process:
                 results[key] = ("", "", None, f"FAILED: {e}")
         try:
             results["growatt"] = Growatt().get_production()
+            logger.info("Growatt production: %s kWh", results["growatt"][0])
         except Exception as e:
             logger.error("growatt scraper failed - continuing with the rest: %s", e)
             errors["growatt"] = e
