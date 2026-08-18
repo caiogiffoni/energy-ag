@@ -2,6 +2,9 @@ import json
 from datetime import date
 from pathlib import Path
 
+import gspread
+
+from libraries.decorators import retry_with_backoff
 from libraries.logger import get_logger
 from utils.email_util import send_email_with_image
 from utils.secrets_util import secret_or_env
@@ -10,8 +13,6 @@ logger = get_logger(__name__)
 
 
 def _get_gspread_client():
-    import gspread
-
     creds_value = secret_or_env("GOOGLE_CREDENTIALS_JSON")
     if not creds_value:
         return None
@@ -20,6 +21,12 @@ def _get_gspread_client():
     return gspread.service_account(filename=creds_value)
 
 
+@retry_with_backoff(
+    max_retries=3,
+    base_delay=3.0,
+    max_delay=30.0,
+    exceptions=(gspread.exceptions.APIError,),
+)
 def post_to_sheets(weg, saj, solis, growatt):
     sheet_id = secret_or_env("GOOGLE_SHEET_ID")
     if not sheet_id:
