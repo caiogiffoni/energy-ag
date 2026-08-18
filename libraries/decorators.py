@@ -1,4 +1,6 @@
 import functools
+import random
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -38,6 +40,47 @@ def retry_on_timeout(retries: int = 2, base_timeout: int = 60_000, timeout_multi
                         retry_shot,
                         timeout,
                     )
+
+        return wrapper
+
+    return decorator
+
+
+def retry_with_backoff(
+    max_retries: int = 3,
+    base_delay: float = 1.0,
+    max_delay: float = 30.0,
+    exceptions: tuple[type[Exception], ...] = (Exception,),
+):
+    """Retries on specified exceptions with exponential backoff and full jitter.
+
+    Args:
+        max_retries: Number of retry attempts after the first failure.
+        base_delay: Initial backoff delay in seconds.
+        max_delay: Maximum backoff cap in seconds.
+        exceptions: Tuple of exception classes that should trigger a retry.
+    """
+
+    def decorator(fn):
+        @functools.wraps(fn)
+        def wrapper(*args, **kwargs):
+            for attempt in range(max_retries + 1):
+                try:
+                    return fn(*args, **kwargs)
+                except exceptions as e:
+                    if attempt == max_retries:
+                        raise
+                    delay = min(base_delay * (2**attempt), max_delay)
+                    sleep_time = random.uniform(0, delay)
+                    logger.warning(
+                        "%s attempt %d/%d failed: %s - retrying in %.2fs",
+                        fn.__name__,
+                        attempt + 1,
+                        max_retries + 1,
+                        e,
+                        sleep_time,
+                    )
+                    time.sleep(sleep_time)
 
         return wrapper
 
