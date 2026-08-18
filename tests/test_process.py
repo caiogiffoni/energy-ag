@@ -105,3 +105,41 @@ def test_start_growatt_failure_does_not_block_other_scrapers(monkeypatch, fake_p
     kwargs = mock_post_to_sheets.call_args.kwargs
     assert kwargs["growatt"] == ""
     mock_send_email.assert_not_called()
+
+
+def test_run_browser_scrapers_returns_results_and_errors(monkeypatch, fake_playwright):
+    monkeypatch.setattr(
+        process_module, "Weg", make_scraper(("10.5", "Yield 10.5", "weg.png", ""))
+    )
+    monkeypatch.setattr(process_module, "Saj", make_scraper(("1.1", "", "saj.png", "")))
+    monkeypatch.setattr(process_module, "Solis", make_scraper(raises=RuntimeError("solis boom")))
+
+    page = MagicMock()
+    results, errors = Process(fake_playwright)._run_browser_scrapers(page)
+
+    assert results["weg"] == ("10.5", "Yield 10.5", "weg.png", "")
+    assert results["saj"] == ("1.1", "", "saj.png", "")
+    assert results["solis"] == ("", "", None, "FAILED: solis boom")
+    assert "solis" in errors
+
+
+def test_run_api_scrapers_returns_results_and_errors(monkeypatch, fake_playwright):
+    monkeypatch.setattr(
+        process_module, "Growatt", make_scraper((7.7, "", "", ""))
+    )
+
+    results, errors = Process(fake_playwright)._run_api_scrapers()
+
+    assert results["growatt"] == (7.7, "", "", "")
+    assert not errors
+
+
+def test_run_api_scrapers_captures_failure(monkeypatch, fake_playwright):
+    monkeypatch.setattr(
+        process_module, "Growatt", make_scraper(raises=RuntimeError("growatt boom"))
+    )
+
+    results, errors = Process(fake_playwright)._run_api_scrapers()
+
+    assert results["growatt"] == ("", "", None, "FAILED: growatt boom")
+    assert "growatt" in errors
