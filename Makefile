@@ -28,6 +28,7 @@ typecheck:
 	uv run mypy .
 
 check:
+	$(MAKE) format-check
 	$(MAKE) lint
 	$(MAKE) typecheck
 	$(MAKE) test
