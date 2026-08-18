@@ -26,12 +26,7 @@ class Process:
             logger.info("Chromium not found - installing via playwright")
             subprocess.run(["playwright", "install", "chromium"], check=True)
 
-    def start(self):
-        self._ensure_chromium()
-        headless = os.environ.get("HEADLESS", "true").lower() != "false"
-        self.browser = self.playwright.chromium.launch(headless=headless)
-        page = self.browser.new_page()
-
+    def _run_browser_scrapers(self, page):
         results = {}
         errors = {}
         for key, scraper_class in [("weg", Weg), ("saj", Saj), ("solis", Solis)]:
@@ -41,6 +36,11 @@ class Process:
                 logger.error("%s scraper failed - continuing with the rest: %s", key, e)
                 errors[key] = e
                 results[key] = ("", "", None, f"FAILED: {e}")
+        return results, errors
+
+    def _run_api_scrapers(self):
+        results = {}
+        errors = {}
         try:
             results["growatt"] = Growatt().get_production()
             logger.info("Growatt production: %s kWh", results["growatt"][0])
@@ -48,6 +48,19 @@ class Process:
             logger.error("growatt scraper failed - continuing with the rest: %s", e)
             errors["growatt"] = e
             results["growatt"] = ("", "", None, f"FAILED: {e}")
+        return results, errors
+
+    def start(self):
+        self._ensure_chromium()
+        headless = os.environ.get("HEADLESS", "true").lower() != "false"
+        self.browser = self.playwright.chromium.launch(headless=headless)
+        page = self.browser.new_page()
+
+        browser_results, browser_errors = self._run_browser_scrapers(page)
+        api_results, api_errors = self._run_api_scrapers()
+
+        results = {**browser_results, **api_results}
+        errors = {**browser_errors, **api_errors}
 
         # Row goes out with blanks for failures
         post_to_sheets(
