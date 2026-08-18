@@ -108,9 +108,7 @@ def test_start_growatt_failure_does_not_block_other_scrapers(monkeypatch, fake_p
 
 
 def test_run_browser_scrapers_returns_results_and_errors(monkeypatch, fake_playwright):
-    monkeypatch.setattr(
-        process_module, "Weg", make_scraper(("10.5", "Yield 10.5", "weg.png", ""))
-    )
+    monkeypatch.setattr(process_module, "Weg", make_scraper(("10.5", "Yield 10.5", "weg.png", "")))
     monkeypatch.setattr(process_module, "Saj", make_scraper(("1.1", "", "saj.png", "")))
     monkeypatch.setattr(process_module, "Solis", make_scraper(raises=RuntimeError("solis boom")))
 
@@ -124,9 +122,7 @@ def test_run_browser_scrapers_returns_results_and_errors(monkeypatch, fake_playw
 
 
 def test_run_api_scrapers_returns_results_and_errors(monkeypatch, fake_playwright):
-    monkeypatch.setattr(
-        process_module, "Growatt", make_scraper((7.7, "", "", ""))
-    )
+    monkeypatch.setattr(process_module, "Growatt", make_scraper((7.7, "", "", "")))
 
     results, errors = Process(fake_playwright)._run_api_scrapers()
 
