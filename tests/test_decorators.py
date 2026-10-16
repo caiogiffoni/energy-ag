@@ -71,6 +71,24 @@ def test_retry_on_timeout_raises_after_exhausting_retries(monkeypatch, tmp_path)
     assert len(page.screenshots) == 2  # final attempt re-raises without screenshotting
 
 
+def test_retry_on_timeout_retries_failed_expect_assertions(monkeypatch, tmp_path):
+    monkeypatch.setenv("ROBOT_ARTIFACTS", str(tmp_path))
+    calls = []
+
+    class Scraper:
+        @retry_on_timeout(retries=2, base_timeout=1000, timeout_multiplier=2.0)
+        def get_production(self, page, timeout):
+            calls.append(timeout)
+            if len(calls) < 2:
+                raise AssertionError("Locator expected to be visible")
+            return "success"
+
+    page = FakePage()
+
+    assert Scraper().get_production(page) == "success"
+    assert calls == [1000, 2000]
+
+
 def test_retry_with_backoff_retries_then_succeeds(monkeypatch, caplog):
     monkeypatch.setattr("libraries.decorators.time.sleep", lambda _s: None)
     monkeypatch.setattr("libraries.decorators.random.uniform", lambda _a, _b: 0.5)

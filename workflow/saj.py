@@ -26,23 +26,24 @@ class Saj:
         page.goto(self.url, wait_until="domcontentloaded", timeout=timeout)
 
         login_box = page.get_by_role("textbox", name="Username/Email")
-        try:
-            login_box.wait_for(state="visible", timeout=10_000)
+        curve_card = page.locator(".plant-chart-card").filter(has_text="Curve Analysis")
+        production = (
+            curve_card.locator("div").filter(has_text="Total production").locator("span.text-2xl")
+        )
+        # Wait for whichever renders first - a slow login page must not be mistaken for a session
+        login_box.or_(production).first.wait_for(state="visible", timeout=timeout)
+        if login_box.is_visible():
             logger.info("Logging in")
             login_box.fill(self.login or "", timeout=timeout)
             page.get_by_role("textbox", name="Password").fill(self.password or "", timeout=timeout)
             page.get_by_text("Login").click(timeout=timeout)
-        except PlaywrightTimeoutError:
+        else:
             logger.info(
                 "Session active - skipping login"
             )  # retry reuses the already-authenticated page
             notes += "Session was active - login skipped\n"
 
         logger.info("Waiting for dashboard column")
-        curve_card = page.locator(".plant-chart-card").filter(has_text="Curve Analysis")
-        production = (
-            curve_card.locator("div").filter(has_text="Total production").locator("span.text-2xl")
-        )
         expect(production).to_be_visible(timeout=timeout)
 
         saj_production = production.inner_text()

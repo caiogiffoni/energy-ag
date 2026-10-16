@@ -2,6 +2,7 @@ import re
 from pathlib import Path
 from time import sleep
 
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from playwright.sync_api import expect
 
 from libraries.decorators import screenshot_on_error
@@ -49,28 +50,41 @@ class Solis:
                 1
             ).click()
         new_page = page1_info.value
-        production = new_page.locator("#echartsDay.my-echarts-box").filter(
-            has_text=re.compile(r"Daily Yield")
-        )
 
-        expect(production).to_be_visible(timeout=60000)
-
-        value_locator = (
+        # The #echartsDay chart no longer renders reliably (e.g. once the plant goes offline
+        # after sunset), so read the value directly: Operating Data pane first, KPI carousel
+        # paragraph ("123.7kWh" above "Daily Yield") as fallback.
+        date_pane_value = (
             new_page.locator(".energy-analysis-item.date-pane")
             .filter(has_text=re.compile(r"Daily Yield"))
             .locator(".date-num span")
-            .first
         )
+        kpi_value = new_page.locator(
+            "xpath=//p[normalize-space()='Daily Yield']/preceding-sibling::p[1]"
+        )
+        value_locator = date_pane_value.or_(kpi_value).first
+        expect(value_locator).to_be_visible(timeout=60000)
         # Wait for the cloud value to finish loading (it may briefly show "--").
         expect(value_locator).not_to_have_text("--", timeout=30000)
-        solis_production = value_locator.inner_text()
+        raw = value_locator.inner_text()
+        match = re.search(r"[\d.,]+", raw)
+        if not match:
+            raise ValueError(f"Could not parse Solis daily yield from {raw!r}")
+        solis_production = match.group()
         logger.info("Solis production: %s kWh", solis_production)
 
         out = Path(secret_or_env("ROBOT_ARTIFACTS", "output"))
         out.mkdir(parents=True, exist_ok=True)
         shot = out / "solis_energy_data.png"
-        sleep(5)
-        production.screenshot(path=shot)
+        chart = new_page.locator("#echartsDay.my-echarts-box")
+        try:
+            chart.wait_for(state="visible", timeout=10000)
+            sleep(5)
+            chart.screenshot(path=shot, timeout=15000)
+        except PlaywrightTimeoutError:
+            new_page.screenshot(path=shot, full_page=True)
+            logger.warning("Daily chart not available - saved full-page screenshot instead")
+            notes += "Daily chart not available - full-page screenshot used\n"
         logger.info("Screenshot saved to %s", shot)
 
         return solis_production, solis_production, shot, notes
