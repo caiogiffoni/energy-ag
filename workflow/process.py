@@ -20,11 +20,20 @@ class Process:
         self.email_to = secret_or_env("EMAIL_TO")
         self.email_from = secret_or_env("EMAIL_FROM")
 
-    def _ensure_chromium(self):
+    def _ensure_chromium(self, headless: bool = True):
         cache = Path.home() / ".cache" / "ms-playwright"
-        if not any(cache.glob("chromium-*/chrome-linux64/chrome")):
+        if headless:
+            # Headless launches only use the headless shell - skip full Chrome + ffmpeg (~180 MB)
+            pattern = (
+                "chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell"
+            )
+            cmd = ["playwright", "install", "--only-shell", "chromium"]
+        else:
+            pattern = "chromium-*/chrome-linux64/chrome"
+            cmd = ["playwright", "install", "chromium"]
+        if not any(cache.glob(pattern)):
             logger.info("Chromium not found - installing via playwright")
-            subprocess.run(["playwright", "install", "chromium"], check=True)
+            subprocess.run(cmd, check=True)
 
     def _run_browser_scrapers(self, page):
         results = {}
@@ -51,8 +60,8 @@ class Process:
         return results, errors
 
     def start(self):
-        self._ensure_chromium()
         headless = os.environ.get("HEADLESS", "true").lower() != "false"
+        self._ensure_chromium(headless)
         self.browser = self.playwright.chromium.launch(headless=headless)
         page = self.browser.new_page()
 

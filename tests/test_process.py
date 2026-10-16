@@ -29,7 +29,7 @@ def no_vault(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def no_chromium_check(monkeypatch):
-    monkeypatch.setattr(Process, "_ensure_chromium", lambda self: None)
+    monkeypatch.setattr(Process, "_ensure_chromium", lambda self, headless=True: None)
 
 
 @pytest.fixture

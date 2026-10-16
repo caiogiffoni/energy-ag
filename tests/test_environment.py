@@ -59,7 +59,12 @@ def test_ensure_chromium_skips_install_when_binary_present(monkeypatch, tmp_path
 
     monkeypatch.setenv("HOME", str(tmp_path))
     chrome_path = (
-        tmp_path / ".cache" / "ms-playwright" / "chromium-1234" / "chrome-linux64" / "chrome"
+        tmp_path
+        / ".cache"
+        / "ms-playwright"
+        / "chromium_headless_shell-1234"
+        / "chrome-headless-shell-linux64"
+        / "chrome-headless-shell"
     )
     chrome_path.parent.mkdir(parents=True)
     chrome_path.touch()
@@ -88,5 +93,18 @@ def test_ensure_chromium_installs_when_binary_missing(monkeypatch, tmp_path):
 
     assert len(calls) == 1
     args, kwargs = calls[0]
-    assert args[0] == ["playwright", "install", "chromium"]
+    assert args[0] == ["playwright", "install", "--only-shell", "chromium"]
     assert kwargs.get("check") is True
+
+
+def test_ensure_chromium_installs_full_browser_when_headed(monkeypatch, tmp_path):
+    from workflow.process import Process
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+
+    calls = []
+    monkeypatch.setattr("workflow.process.subprocess.run", lambda *a, **k: calls.append((a, k)))
+
+    Process(playwright=object())._ensure_chromium(headless=False)
+
+    assert calls[0][0][0] == ["playwright", "install", "chromium"]
