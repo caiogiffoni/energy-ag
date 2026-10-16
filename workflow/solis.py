@@ -51,9 +51,9 @@ class Solis:
             ).click()
         new_page = page1_info.value
 
-        # The #echartsDay chart no longer renders reliably (e.g. once the plant goes offline
-        # after sunset), so read the value directly: Operating Data pane first, KPI carousel
-        # paragraph ("123.7kWh" above "Daily Yield") as fallback.
+        # Read the value directly instead of waiting on a chart (the old #echartsDay chart was
+        # removed in Oct 2026): Operating Data pane first, KPI paragraph ("44.1kWh" above
+        # "Daily Yield") as fallback.
         date_pane_value = (
             new_page.locator(".energy-analysis-item.date-pane")
             .filter(has_text=re.compile(r"Daily Yield"))
@@ -76,7 +76,7 @@ class Solis:
         out = Path(secret_or_env("ROBOT_ARTIFACTS", "output"))
         out.mkdir(parents=True, exist_ok=True)
         shot = out / "solis_energy_data.png"
-        chart = new_page.locator("#echartsDay.my-echarts-box")
+        chart = new_page.locator(".station-echarts").filter(has_text=re.compile(r"Daily Yield"))
         try:
             chart.wait_for(state="visible", timeout=10000)
             sleep(5)
