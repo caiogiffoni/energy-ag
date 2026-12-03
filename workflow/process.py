@@ -2,6 +2,7 @@ import os
 import subprocess
 from pathlib import Path
 
+from libraries.decorators import ScraperError
 from libraries.logger import get_logger
 from utils.secrets_util import secret_or_env
 from utils.utils import post_to_sheets, send_generated_energy_email
@@ -44,7 +45,8 @@ class Process:
             except Exception as e:
                 logger.error("%s scraper failed - continuing with the rest: %s", key, e)
                 errors[key] = e
-                results[key] = ("", "", None, f"FAILED: {e}")
+                shot = e.screenshot if isinstance(e, ScraperError) else None
+                results[key] = ("", "", shot, f"FAILED: {e}")
         return results, errors
 
     def _run_api_scrapers(self):
@@ -79,15 +81,20 @@ class Process:
             growatt=results["growatt"][0],
         )
 
+        # Always email - a failure must reach the inbox, not only the sheet
+        send_generated_energy_email(
+            results["weg"],
+            results["saj"],
+            results["solis"],
+            results["growatt"],
+            failed=list(errors),
+        )
+
         if errors:
             logger.error(
-                "Scrapers failed (%s) - sheet row posted, email skipped", ", ".join(errors)
+                "Scrapers failed (%s) - sheet row posted, flagged email sent", ", ".join(errors)
             )
             raise next(iter(errors.values()))
-
-        send_generated_energy_email(
-            results["weg"], results["saj"], results["solis"], results["growatt"]
-        )
 
 
 if __name__ == "__main__":

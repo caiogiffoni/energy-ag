@@ -1,7 +1,9 @@
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 
+from libraries.decorators import ScraperError
 from utils import secrets_util
 from workflow import process as process_module
 from workflow.process import Process
@@ -58,10 +60,11 @@ def test_start_posts_sheet_row_and_sends_email_on_full_success(monkeypatch, fake
         ("1.1", "1.1", "saj.png", ""),
         ("2.2", "2.2", "solis.png", ""),
         (3.3, "", "", ""),
+        failed=[],
     )
 
 
-def test_start_continues_after_one_scraper_fails_posts_sheet_but_skips_email(
+def test_start_continues_after_one_scraper_fails_posts_sheet_and_sends_flagged_email(
     monkeypatch, fake_playwright
 ):
     monkeypatch.setattr(process_module, "Weg", make_scraper(raises=RuntimeError("weg boom")))
@@ -83,7 +86,8 @@ def test_start_continues_after_one_scraper_fails_posts_sheet_but_skips_email(
     assert kwargs["saj"] == "1.1"
     assert kwargs["solis"] == "2.2"
     assert kwargs["growatt"] == 3.3
-    mock_send_email.assert_not_called()
+    mock_send_email.assert_called_once()
+    assert mock_send_email.call_args.kwargs["failed"] == ["weg"]
 
 
 def test_start_growatt_failure_does_not_block_other_scrapers(monkeypatch, fake_playwright):
@@ -104,7 +108,21 @@ def test_start_growatt_failure_does_not_block_other_scrapers(monkeypatch, fake_p
 
     kwargs = mock_post_to_sheets.call_args.kwargs
     assert kwargs["growatt"] == ""
-    mock_send_email.assert_not_called()
+    assert mock_send_email.call_args.kwargs["failed"] == ["growatt"]
+
+
+def test_run_browser_scrapers_keeps_error_screenshot_of_failed_scraper(
+    monkeypatch, fake_playwright
+):
+    error = ScraperError("saj boom", Path("saj_error.png"))
+    monkeypatch.setattr(process_module, "Weg", make_scraper(("10.5", "", "weg.png", "")))
+    monkeypatch.setattr(process_module, "Saj", make_scraper(raises=error))
+    monkeypatch.setattr(process_module, "Solis", make_scraper(("2.2", "", "solis.png", "")))
+
+    results, errors = Process(fake_playwright)._run_browser_scrapers(MagicMock())
+
+    assert results["saj"] == ("", "", Path("saj_error.png"), "FAILED: saj boom")
+    assert list(errors) == ["saj"]
 
 
 def test_run_browser_scrapers_returns_results_and_errors(monkeypatch, fake_playwright):

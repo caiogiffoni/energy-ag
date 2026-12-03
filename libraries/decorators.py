@@ -88,9 +88,18 @@ def retry_with_backoff(
     return decorator
 
 
+class ScraperError(Exception):
+    """A browser scraper failed. `screenshot` shows the page at the moment it failed."""
+
+    def __init__(self, message: str, screenshot: Path):
+        super().__init__(message)
+        self.screenshot = screenshot
+
+
 def screenshot_on_error(name: str):
     """Decorator for Playwright scraper methods with signature (self, page, ...).
-    Takes a full-page screenshot into output/ on any unhandled exception, then re-raises.
+    Takes a full-page screenshot into output/ on any unhandled exception and raises a
+    ScraperError carrying its path, chained to the original exception.
     """
 
     def decorator(fn):
@@ -98,14 +107,14 @@ def screenshot_on_error(name: str):
         def wrapper(self, page, *args, **kwargs):
             try:
                 return fn(self, page, *args, **kwargs)
-            except Exception:
+            except Exception as e:
                 out = Path(secret_or_env("ROBOT_ARTIFACTS", "output"))
                 out.mkdir(parents=True, exist_ok=True)
                 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                 error_shot = out / f"{name}_error_{timestamp}.png"
                 page.screenshot(path=error_shot, full_page=True)
                 logger.error("%s scraper failed - error screenshot saved to %s", name, error_shot)
-                raise
+                raise ScraperError(str(e), error_shot) from e
 
         return wrapper
 
