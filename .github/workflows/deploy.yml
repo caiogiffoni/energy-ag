@@ -4,45 +4,13 @@ on:
   push:
     branches:
       - main
-  pull_request:
-    branches:
-      - main
 
 jobs:
   ci:
-    # Playwright 1.58 cannot install Chromium on ubuntu-latest (26.04) yet
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install uv
-        run: pip install uv
-
-      - name: Install dependencies
-        run: uv sync --dev
-
-      - name: Check formatting
-        run: uv run ruff format --check .
-
-      - name: Lint
-        run: uv run ruff check .
-
-      - name: Type check
-        run: uv run mypy .
-
-      - name: Install Chromium headless shell
-        run: uv run playwright install --with-deps --only-shell chromium
-
-      - name: Run tests
-        run: uv run pytest -q
+    uses: ./.github/workflows/ci.yml
 
   deploy:
     needs: ci
-    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
