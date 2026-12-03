@@ -1,7 +1,12 @@
 import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
-from libraries.decorators import retry_on_timeout, retry_with_backoff, screenshot_on_error
+from libraries.decorators import (
+    ScraperError,
+    retry_on_timeout,
+    retry_with_backoff,
+    screenshot_on_error,
+)
 
 
 class FakePage:
@@ -22,7 +27,7 @@ def test_screenshot_on_error_saves_screenshot_and_reraises(monkeypatch, tmp_path
 
     page = FakePage()
 
-    with pytest.raises(ValueError, match="boom"):
+    with pytest.raises(ScraperError, match="boom"):
         Scraper().get_production(page)
 
     assert len(page.screenshots) == 1
@@ -30,6 +35,23 @@ def test_screenshot_on_error_saves_screenshot_and_reraises(monkeypatch, tmp_path
     assert saved_path.parent == tmp_path
     assert saved_path.name.startswith("testscraper_error_")
     assert saved_path.suffix == ".png"
+
+
+def test_screenshot_on_error_raises_scraper_error_with_screenshot_and_cause(monkeypatch, tmp_path):
+    monkeypatch.setenv("ROBOT_ARTIFACTS", str(tmp_path))
+
+    class Scraper:
+        @screenshot_on_error("testscraper")
+        def get_production(self, page):
+            raise ValueError("boom")
+
+    page = FakePage()
+
+    with pytest.raises(ScraperError) as exc_info:
+        Scraper().get_production(page)
+
+    assert exc_info.value.screenshot == page.screenshots[0]
+    assert isinstance(exc_info.value.__cause__, ValueError)
 
 
 def test_retry_on_timeout_retries_then_succeeds(monkeypatch, tmp_path):

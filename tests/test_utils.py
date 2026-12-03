@@ -137,3 +137,51 @@ def test_send_generated_energy_email_normalizes_dash_to_zero(monkeypatch, tmp_pa
     kwargs = mock_send.call_args.kwargs
     assert kwargs["subject"] == "Weg: 10.5 kWh, II: 4.4 kWh"
     assert "Solis production (kWh): 0" in kwargs["body"]
+
+
+@pytest.fixture
+def mail(monkeypatch):
+    monkeypatch.setenv("EMAIL_TO", "ops@example.com")
+    monkeypatch.setenv("SMTP_USER", "user@example.com")
+    monkeypatch.setenv("SMTP_PASSWORD", "secret")
+    mock_send = Mock()
+    monkeypatch.setattr("utils.utils.send_email_with_image", mock_send)
+    return mock_send
+
+
+def test_send_generated_energy_email_flags_failed_inverter_source(mail, tmp_path):
+    weg_shot = tmp_path / "weg.png"
+    saj_error_shot = tmp_path / "saj_error.png"
+    solis_shot = tmp_path / "solis.png"
+
+    send_generated_energy_email(
+        weg_info=("10.5", "", weg_shot, ""),
+        saj_info=("", "", saj_error_shot, "FAILED: Locator.wait_for: Timeout"),
+        solis_info=("2.2", "", solis_shot, ""),
+        growatt_info=("3.3", "", "", ""),
+        failed=["saj"],
+    )
+
+    kwargs = mail.call_args.kwargs
+    assert kwargs["subject"] == "⚠ SAJ failed - Weg: 10.5 kWh, II: 5.5 kWh (partial)"
+    assert "Saj production (kWh): FAILED" in kwargs["body"]
+    assert "saj: FAILED: Locator.wait_for: Timeout" in kwargs["body"]
+    assert kwargs["image_path"] == [weg_shot, saj_error_shot, solis_shot]
+
+
+def test_send_generated_energy_email_flags_failed_weg_without_screenshot(mail, tmp_path):
+    shot = tmp_path / "shot.png"
+
+    send_generated_energy_email(
+        weg_info=("", "", None, "FAILED: weg boom"),
+        saj_info=("1.1", "", shot, ""),
+        solis_info=("2.2", "", shot, ""),
+        growatt_info=("", "", None, "FAILED: growatt boom"),
+        failed=["weg", "growatt"],
+    )
+
+    kwargs = mail.call_args.kwargs
+    assert kwargs["subject"] == "⚠ WEG, GROWATT failed - Weg: FAILED, II: 3.3 kWh (partial)"
+    assert "WEG production (kWh): FAILED" in kwargs["body"]
+    assert "Growatt production (kWh): FAILED" in kwargs["body"]
+    assert kwargs["image_path"] == [shot, shot]

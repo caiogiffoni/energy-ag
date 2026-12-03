@@ -1,4 +1,5 @@
 import json
+from collections.abc import Collection
 from datetime import date
 from pathlib import Path
 
@@ -64,19 +65,63 @@ def _normalize_production(value: str | None) -> str:
     return "0" if value == "--" else value or "0"
 
 
+INVERTER2_SOURCES = ("saj", "solis", "growatt")
+
+
+def _subject(weg_production: str, inversor2: float, failed: Collection[str]) -> str:
+    weg = "FAILED" if "weg" in failed else f"{weg_production} kWh"
+    subject = f"Weg: {weg}, II: {inversor2} kWh"
+    if any(name in failed for name in INVERTER2_SOURCES):
+        subject += " (partial)"
+    if failed:
+        subject = f"⚠ {', '.join(name.upper() for name in failed)} failed - {subject}"
+    return subject
+
+
+def _notes_block(notes: dict[str, str]) -> str:
+    active_notes = [(name, n.strip()) for name, n in notes.items() if n.strip()]
+    if not active_notes:
+        return ""
+    return "\nDeveloper Notes:\n" + "\n".join(f"  {name}: {n}" for name, n in active_notes) + "\n"
+
+
+ProductionInfo = tuple[str, str, Path | None, str]  # production, title, screenshot, notes
+
+
+def _shown_production(name: str, production: str, failed: Collection[str]) -> str:
+    if name in failed:
+        return "FAILED"
+    return production if name == "weg" else _normalize_production(production)
+
+
+def _email_content(
+    infos: dict[str, ProductionInfo], failed: Collection[str]
+) -> tuple[str, str, list[Path]]:
+    shown = {name: _shown_production(name, info[0], failed) for name, info in infos.items()}
+    inversor2 = round(
+        sum(float(shown[name]) for name in INVERTER2_SOURCES if name not in failed), 2
+    )
+    shots = [shot for name in ("weg", "saj", "solis") if (shot := infos[name][2])]
+    body = (
+        f"WEG production (kWh): {shown['weg']}\n"
+        f"Saj production (kWh): {shown['saj']}\n"
+        f"Solis production (kWh): {shown['solis']}\n"
+        f"Growatt production (kWh): {shown['growatt']}\n"
+        + "".join(f"Screenshot: {shot.name} (attached)\n" for shot in shots)
+        + _notes_block({name: info[3] for name, info in infos.items()})
+    )
+    return _subject(infos["weg"][0], inversor2, failed), body, shots
+
+
 def send_generated_energy_email(
-    weg_info: tuple[str, str, Path | None, str],
-    saj_info: tuple[str, str, Path | None, str],
-    solis_info: tuple[str, str, Path | None, str],
-    growatt_info: tuple[str, str, Path | None, str],
+    weg_info: ProductionInfo,
+    saj_info: ProductionInfo,
+    solis_info: ProductionInfo,
+    growatt_info: ProductionInfo,
+    failed: Collection[str] = (),
 ):
-    weg_production, weg_title, weg_shot, weg_notes = weg_info
-    saj_production, saj_title, saj_shot, saj_notes = saj_info
-    solis_production, solis_title, solis_shot, solis_notes = solis_info
-    growatt_production, growatt_title, growatt_shot, growatt_notes = growatt_info
-    if weg_shot is None or saj_shot is None or solis_shot is None:
-        logger.warning("One or more screenshots missing - email skipped")
-        return
+    """Email the day's production. Sources named in `failed` show as FAILED, are left out
+    of the inverter II total, and attach their error screenshot when one was taken."""
     to_addr = secret_or_env("EMAIL_TO")
     logger.info("Sending emails to %s", to_addr)
     if not to_addr:
@@ -87,41 +132,16 @@ def send_generated_energy_email(
     if not smtp_user or not smtp_password:
         logger.info("SMTP_USER or SMTP_PASSWORD not set - email skipped")
         return
-    saj_production = _normalize_production(saj_production)
-    solis_production = _normalize_production(solis_production)
-    growatt_production = _normalize_production(growatt_production)
-    inversor2 = round(
-        float(saj_production) + float(solis_production) + float(growatt_production), 2
-    )
-    notes_entries = [
-        ("weg", weg_notes),
-        ("saj", saj_notes),
-        ("solis", solis_notes),
-        ("growatt", growatt_notes),
-    ]
-    notes_block = ""
-    active_notes = [(name, n.strip()) for name, n in notes_entries if n.strip()]
-    if active_notes:
-        notes_block = (
-            "\nDeveloper Notes:\n" + "\n".join(f"  {name}: {n}" for name, n in active_notes) + "\n"
-        )
+    infos = {"weg": weg_info, "saj": saj_info, "solis": solis_info, "growatt": growatt_info}
+    subject, body, shots = _email_content(infos, failed)
     recipients = [addr.strip() for addr in to_addr.split(",") if addr.strip()]
     for recipient in recipients:
         logger.info("Sending email to %s", recipient)
         send_email_with_image(
             to_addr=recipient,
-            subject=f"Weg: {weg_production} kWh, II: {inversor2} kWh",
-            body=(
-                f"WEG production (kWh): {weg_production}\n"
-                f"Saj production (kWh): {saj_production}\n"
-                f"Solis production (kWh): {solis_production}\n"
-                f"Growatt production (kWh): {growatt_production}\n"
-                f"Screenshot: {weg_shot.name} (attached)\n"
-                f"Screenshot: {saj_shot.name} (attached)\n"
-                f"Screenshot: {solis_shot.name} (attached)\n"
-                f"{notes_block}"
-            ),
-            image_path=[weg_shot, saj_shot, solis_shot],
+            subject=subject,
+            body=body,
+            image_path=shots,
             smtp_host=secret_or_env("SMTP_HOST"),
             smtp_port=int(secret_or_env("SMTP_PORT") or "587"),
             smtp_user=smtp_user,
