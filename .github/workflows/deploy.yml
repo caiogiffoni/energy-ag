@@ -33,6 +33,9 @@ jobs:
       - name: Type check
         run: uv run mypy .
 
+      - name: Install Chromium headless shell
+        run: uv run playwright install --with-deps --only-shell chromium
+
       - name: Run tests
         run: uv run pytest -q
 
