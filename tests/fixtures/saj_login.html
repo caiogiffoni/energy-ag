@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<!-- Mirrors the SAJ (elekeeper) login markup as of 2026-12: the visible labels are not
+     linked to the inputs, so the inputs' accessible name is only the placeholder. -->
+<html>
+  <body>
+    <form id="login">
+      <div>Username/Email</div>
+      <input id="login-form-username" name="username" type="text" placeholder="Please enter" />
+      <div>Password</div>
+      <input id="login-form-password" name="password" type="password" placeholder="Please enter" />
+      <input id="login-form-phone" name="tel" type="tel" placeholder="Please enter" hidden />
+      <div class="submit"><span class="button-content">Login</span></div>
+    </form>
+    <script>
+      document.querySelector(".submit").addEventListener("click", () => {
+        const user = document.getElementById("login-form-username").value;
+        const pass = document.getElementById("login-form-password").value;
+        if (user !== "saj-user" || pass !== "saj-pass") return;
+        document.body.innerHTML = `
+          <div class="plant-chart-card">
+            <div>Curve Analysis</div>
+            <div><div>Total production <span class="text-2xl">123.4</span></div></div>
+          </div>`;
+      });
+    </script>
+  </body>
+</html>

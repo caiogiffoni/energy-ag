@@ -25,7 +25,8 @@ class Saj:
         logger.info("Navigating to %s", self.url)
         page.goto(self.url, wait_until="domcontentloaded", timeout=timeout)
 
-        login_box = page.get_by_role("textbox", name="Username/Email")
+        # The visible labels are not linked to the inputs, so match by id, not accessible name
+        login_box = page.locator("#login-form-username")
         curve_card = page.locator(".plant-chart-card").filter(has_text="Curve Analysis")
         production = (
             curve_card.locator("div").filter(has_text="Total production").locator("span.text-2xl")
@@ -35,7 +36,7 @@ class Saj:
         if login_box.is_visible():
             logger.info("Logging in")
             login_box.fill(self.login or "", timeout=timeout)
-            page.get_by_role("textbox", name="Password").fill(self.password or "", timeout=timeout)
+            page.locator("#login-form-password").fill(self.password or "", timeout=timeout)
             page.get_by_text("Login").click(timeout=timeout)
         else:
             logger.info(
